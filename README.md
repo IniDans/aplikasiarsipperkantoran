@@ -4,7 +4,7 @@ Aplikasi desktop Windows untuk mengelola arsip sekolah berdasarkan 8 Standar Nas
 
 ## Instalasi (pengguna)
 
-1. Jalankan `release\Arsipku-Setup-1.0.1.exe`.
+1. Jalankan `release\Arsipku-Setup-1.1.0.exe`.
 2. Installer belum ditandatangani secara digital, jadi Windows SmartScreen mungkin menampilkan peringatan. Klik **More info → Run anyway**.
 3. Pilih folder instalasi, lalu selesaikan. Shortcut akan dibuat di Desktop dan Start Menu.
 

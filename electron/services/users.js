@@ -21,15 +21,25 @@ function list() {
     .all();
 }
 
-function validate(data, { isNew }) {
+// Validasi username & nama lengkap (dipakai juga untuk daftar akun dan edit profil).
+function validateIdentity(data) {
   const username = String(data.username || '').trim();
   const fullName = String(data.full_name || '').trim();
-  const role = String(data.role || '');
   if (!/^[A-Za-z0-9._-]{3,32}$/.test(username)) {
     fail('Username 3–32 karakter, hanya huruf, angka, titik, garis bawah, atau tanda hubung.');
   }
   if (!fullName) fail('Nama lengkap wajib diisi.');
   if (fullName.length > 100) fail('Nama lengkap maksimal 100 karakter.');
+  return { username, fullName };
+}
+
+function isUsernameTaken(username, excludeId) {
+  return !!db.get().prepare('SELECT id FROM users WHERE username = ? AND id != ?').get(username, excludeId ?? -1);
+}
+
+function validate(data, { isNew }) {
+  const { username, fullName } = validateIdentity(data);
+  const role = String(data.role || '');
   if (!ROLES.includes(role)) fail('Role tidak valid.');
   if (isNew) {
     const problem = validatePasswordStrength(data.password);
@@ -48,8 +58,7 @@ function activeAdminCount(excludeId) {
 function create(data = {}) {
   session.requireAdmin();
   const v = validate(data, { isNew: true });
-  const exists = db.get().prepare('SELECT id FROM users WHERE username = ?').get(v.username);
-  if (exists) fail('Username sudah digunakan.');
+  if (isUsernameTaken(v.username)) fail('Username sudah digunakan.');
   const res = db
     .get()
     .prepare(
@@ -68,8 +77,7 @@ function update(id, data = {}) {
   if (!existing) fail('Pengguna tidak ditemukan.');
   const v = validate(data, { isNew: false });
 
-  const dup = db.get().prepare('SELECT id FROM users WHERE username = ? AND id != ?').get(v.username, userId);
-  if (dup) fail('Username sudah digunakan.');
+  if (isUsernameTaken(v.username, userId)) fail('Username sudah digunakan.');
 
   const losesAdmin = existing.role === 'admin' && existing.is_active && (v.role !== 'admin' || !v.isActive);
   if (losesAdmin && activeAdminCount(userId) === 0) {
@@ -131,4 +139,4 @@ function remove(id) {
   return true;
 }
 
-module.exports = { list, create, update, resetPassword, remove };
+module.exports = { list, create, update, resetPassword, remove, validateIdentity, isUsernameTaken, activeAdminCount };

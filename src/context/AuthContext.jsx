@@ -5,7 +5,7 @@ const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [info, setInfo] = useState({ app_name: 'ARSIPKU', company_name: '', version: '' });
+  const [info, setInfo] = useState({ app_name: 'ARSIPKU', company_name: '', allow_registration: false, version: '' });
   const [ready, setReady] = useState(false);
 
   const refreshInfo = useCallback(async () => {
@@ -35,6 +35,12 @@ export function AuthProvider({ children }) {
     return u;
   }, []);
 
+  const register = useCallback(async (data) => {
+    const u = await call('auth:register', data);
+    setUser(u);
+    return u;
+  }, []);
+
   const logout = useCallback(async () => {
     try {
       await call('auth:logout');
@@ -46,8 +52,8 @@ export function AuthProvider({ children }) {
   const refreshUser = useCallback(async () => setUser(await call('auth:me')), []);
 
   const value = useMemo(
-    () => ({ user, info, ready, login, logout, refreshUser, refreshInfo, setUser, isAdmin: user?.role === 'admin' }),
-    [user, info, ready, login, logout, refreshUser, refreshInfo]
+    () => ({ user, info, ready, login, register, logout, refreshUser, refreshInfo, setUser, isAdmin: user?.role === 'admin' }),
+    [user, info, ready, login, register, logout, refreshUser, refreshInfo]
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

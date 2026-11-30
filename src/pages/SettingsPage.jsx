@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   AlertTriangle,
   Search,
+  Trash2,
 } from 'lucide-react';
 import { call } from '../lib/api';
 import { formatBytes, formatDateTime, formatNumber, ROLE_LABEL } from '../lib/format';
@@ -509,22 +510,73 @@ function BackupTab({ data }) {
 
 // ---------- Akun ----------
 function AccountTab() {
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser, setUser } = useAuth();
   const toast = useToast();
+  const [profile, setProfile] = useState({ full_name: user.full_name, username: user.username });
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState('');
+  const [deleting, setDeleting] = useState(null); // { password, error, busy }
+
+  const setP = (k) => (e) => setProfile((p) => ({ ...p, [k]: e.target.value }));
+  const dirty = profile.full_name.trim() !== user.full_name || profile.username.trim() !== user.username;
+
+  const saveProfile = async (e) => {
+    e.preventDefault();
+    setProfileError('');
+    setSavingProfile(true);
+    try {
+      const u = await call('auth:updateProfile', profile);
+      setUser(u);
+      setProfile({ full_name: u.full_name, username: u.username });
+      toast.success('Profil berhasil diperbarui.');
+    } catch (err) {
+      setProfileError(err.message);
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const deleteAccount = async (e) => {
+    e.preventDefault();
+    setDeleting((d) => ({ ...d, busy: true, error: '' }));
+    try {
+      await call('auth:deleteAccount', { password: deleting.password });
+      toast.success('Akun Anda telah dihapus.');
+      setUser(null);
+    } catch (err) {
+      setDeleting((d) => ({ ...d, busy: false, error: err.message }));
+    }
+  };
+
   return (
     <>
-      <Section title="Profil">
-        <dl className="grid max-w-md grid-cols-[8rem_1fr] gap-y-2 text-sm">
-          <dt className="text-slate-500">Nama</dt>
-          <dd className="text-slate-800">{user.full_name}</dd>
-          <dt className="text-slate-500">Username</dt>
-          <dd className="text-slate-800">{user.username}</dd>
-          <dt className="text-slate-500">Role</dt>
-          <dd>
-            <Badge color={user.role === 'admin' ? 'navy' : 'sky'}>{ROLE_LABEL[user.role]}</Badge>
-          </dd>
-        </dl>
-      </Section>
+      <form onSubmit={saveProfile}>
+        <Section
+          title="Profil"
+          description="Username dipakai untuk login. Setelah diubah, gunakan username baru saat masuk berikutnya."
+          footer={
+            <Button type="submit" icon={Save} loading={savingProfile} disabled={!dirty}>
+              Simpan Profil
+            </Button>
+          }
+        >
+          <div className="grid max-w-2xl gap-4 md:grid-cols-2">
+            <Field label="Nama lengkap" required>
+              <Input value={profile.full_name} onChange={setP('full_name')} maxLength={100} autoComplete="name" />
+            </Field>
+            <Field label="Username" hint="3–32 karakter: huruf, angka, titik, garis bawah, atau tanda hubung." required>
+              <Input value={profile.username} onChange={setP('username')} maxLength={32} autoComplete="username" />
+            </Field>
+            <Field label="Role">
+              <div className="flex h-10 items-center">
+                <Badge color={user.role === 'admin' ? 'navy' : 'sky'}>{ROLE_LABEL[user.role]}</Badge>
+              </div>
+            </Field>
+          </div>
+          {profileError && <div className="mt-4 max-w-2xl rounded-lg bg-red-50 px-3 py-2.5 text-sm text-red-700">{profileError}</div>}
+        </Section>
+      </form>
+
       <Section title="Ganti Password">
         <div className="max-w-md">
           <ChangePasswordForm
@@ -535,6 +587,44 @@ function AccountTab() {
           />
         </div>
       </Section>
+
+      <Section title="Hapus Akun" description="Menghapus akun Anda secara permanen. Arsip yang pernah Anda buat tetap tersimpan.">
+        <Button variant="secondary" icon={Trash2} onClick={() => setDeleting({ password: '', error: '', busy: false })}>
+          Hapus Akun Saya
+        </Button>
+      </Section>
+
+      <Modal
+        open={!!deleting}
+        onClose={deleting?.busy ? undefined : () => setDeleting(null)}
+        dismissable={!deleting?.busy}
+        title="Hapus akun Anda?"
+        description={`Akun "${user.username}" akan dihapus dan Anda langsung keluar dari aplikasi. Tindakan ini tidak dapat dibatalkan.`}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setDeleting(null)} disabled={deleting?.busy}>
+              Batal
+            </Button>
+            <Button type="submit" form="delete-account-form" variant="danger" loading={deleting?.busy} disabled={!deleting?.password}>
+              Hapus Akun
+            </Button>
+          </>
+        }
+      >
+        <form id="delete-account-form" onSubmit={deleteAccount} className="space-y-3">
+          <Field label="Masukkan password untuk konfirmasi" required>
+            <Input
+              type="password"
+              autoFocus
+              value={deleting?.password || ''}
+              onChange={(e) => setDeleting((d) => ({ ...d, password: e.target.value }))}
+              autoComplete="current-password"
+            />
+          </Field>
+          {deleting?.error && <div className="rounded-lg bg-red-50 px-3 py-2.5 text-sm text-red-700">{deleting.error}</div>}
+        </form>
+      </Modal>
     </>
   );
 }

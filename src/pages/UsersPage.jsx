@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { UserPlus, Pencil, KeyRound, Trash2, Users } from 'lucide-react';
+import { UserPlus, Pencil, KeyRound, Trash2, Users, DoorOpen } from 'lucide-react';
 import { call } from '../lib/api';
 import { formatDateTime, formatNumber, ROLE_LABEL } from '../lib/format';
 import { Badge, Button, ConfirmDialog, EmptyState, Field, Input, Modal, PageHeader, Select, Spinner, cx } from '../components/ui';
@@ -9,7 +9,8 @@ import { useToast } from '../components/Toast';
 const BLANK = { username: '', full_name: '', role: 'operator', is_active: true, password: '', confirm: '' };
 
 export default function UsersPage() {
-  const { user: me, refreshUser } = useAuth();
+  const { user: me, refreshUser, info, refreshInfo } = useAuth();
+  const [togglingReg, setTogglingReg] = useState(false);
   const toast = useToast();
   const [users, setUsers] = useState(null);
   const [form, setForm] = useState(null); // {mode:'create'|'edit', id, ...fields}
@@ -80,6 +81,20 @@ export default function UsersPage() {
     }
   };
 
+  const toggleRegistration = async () => {
+    setTogglingReg(true);
+    try {
+      const next = !info.allow_registration;
+      await call('settings:setRegistration', next);
+      await refreshInfo();
+      toast.success(next ? 'Pendaftaran akun dibuka.' : 'Pendaftaran akun ditutup.');
+    } catch (err) {
+      toast.error(err);
+    } finally {
+      setTogglingReg(false);
+    }
+  };
+
   const doDelete = async () => {
     setBusy(true);
     try {
@@ -105,6 +120,39 @@ export default function UsersPage() {
           </Button>
         }
       />
+
+      <div className="card mb-6 flex items-center gap-4 px-5 py-4">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-sky-50 text-navy-700">
+          <DoorOpen className="size-[18px]" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="text-sm font-medium text-slate-900">Pendaftaran akun mandiri</div>
+          <p className="text-sm text-slate-500">
+            {info.allow_registration
+              ? 'Dibuka: siapa pun yang memakai komputer ini dapat membuat akun Operator dari halaman login.'
+              : 'Ditutup: akun baru hanya dapat dibuat oleh administrator dari halaman ini.'}
+          </p>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={info.allow_registration}
+          aria-label="Izinkan pendaftaran akun mandiri"
+          onClick={toggleRegistration}
+          disabled={togglingReg}
+          className={cx(
+            'relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors disabled:opacity-60',
+            info.allow_registration ? 'bg-navy-900' : 'bg-slate-300'
+          )}
+        >
+          <span
+            className={cx(
+              'inline-block size-5 rounded-full bg-white shadow-sm transition-transform',
+              info.allow_registration ? 'translate-x-5.5' : 'translate-x-0.5'
+            )}
+          />
+        </button>
+      </div>
 
       <div className="card">
         {!users ? (

@@ -32,8 +32,22 @@ function publicInfo() {
   return {
     app_name: s.app_name || 'ARSIPKU',
     company_name: s.company_name || '',
+    allow_registration: s.allow_registration !== '0',
     version: app.getVersion(),
   };
+}
+
+function setRegistration(enabled) {
+  session.requireAdmin();
+  const value = enabled ? '1' : '0';
+  db.get()
+    .prepare(
+      `INSERT INTO settings (setting_key, setting_value) VALUES ('allow_registration', ?)
+       ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value`
+    )
+    .run(value);
+  activity.log('Ubah Pengaturan', enabled ? 'Membuka pendaftaran akun mandiri.' : 'Menutup pendaftaran akun mandiri.');
+  return publicInfo();
 }
 
 function get() {
@@ -163,4 +177,4 @@ async function openFolder(which) {
   return true;
 }
 
-module.exports = { get, update, publicInfo, readAll, changeDocumentsDir, changeBackupDir, openFolder };
+module.exports = { get, update, publicInfo, setRegistration, readAll, changeDocumentsDir, changeBackupDir, openFolder };

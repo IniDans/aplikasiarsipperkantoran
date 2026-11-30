@@ -244,6 +244,8 @@ const DEFAULT_SETTINGS = {
   company_email: '',
   leader_name: '',
   leader_title: 'Direktur',
+  // '1' = halaman login menampilkan formulir daftar akun mandiri.
+  allow_registration: '1',
 };
 
 module.exports = { CATEGORIES, DEFAULT_SETTINGS };
