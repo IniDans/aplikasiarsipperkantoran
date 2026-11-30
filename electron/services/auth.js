@@ -2,6 +2,7 @@
 const db = require('../db');
 const session = require('../session');
 const activity = require('./activity');
+const users = require('./users');
 const { fail } = require('../errors');
 const { hashPassword, verifyPassword, validatePasswordStrength } = require('../security');
 
@@ -82,4 +83,62 @@ function changePassword({ currentPassword, newPassword } = {}) {
   return true;
 }
 
-module.exports = { login, logout, me, changePassword };
+function registrationOpen() {
+  const row = db.get().prepare("SELECT setting_value FROM settings WHERE setting_key = 'allow_registration'").get();
+  return !row || row.setting_value !== '0';
+}
+
+// Daftar akun mandiri dari halaman login. Akun baru selalu berperan Operator;
+// hanya administrator yang dapat menaikkan role.
+function register({ username, full_name, password } = {}) {
+  if (!registrationOpen()) fail('Pendaftaran akun sedang ditutup. Hubungi administrator.');
+  const v = users.validateIdentity({ username, full_name });
+  const problem = validatePasswordStrength(password);
+  if (problem) fail(problem);
+  if (users.isUsernameTaken(v.username)) fail('Username sudah digunakan. Pilih username lain.');
+
+  const res = db
+    .get()
+    .prepare(
+      `INSERT INTO users (username, password_hash, full_name, role, is_active, must_change_password, last_login_at)
+       VALUES (?, ?, ?, 'operator', 1, 0, datetime('now', 'localtime'))`
+    )
+    .run(v.username, hashPassword(password), v.fullName);
+  const user = db.get().prepare('SELECT * FROM users WHERE id = ?').get(Number(res.lastInsertRowid));
+  activity.log('Daftar Akun', `${user.full_name} membuat akun baru "${user.username}".`, user.id);
+  session.set(user);
+  return publicUser(user);
+}
+
+function updateProfile({ username, full_name } = {}) {
+  const u = session.require();
+  const v = users.validateIdentity({ username, full_name });
+  if (users.isUsernameTaken(v.username, u.id)) fail('Username sudah digunakan. Pilih username lain.');
+  db.get()
+    .prepare("UPDATE users SET username = ?, full_name = ?, updated_at = datetime('now', 'localtime') WHERE id = ?")
+    .run(v.username, v.fullName, u.id);
+  const changes = [];
+  if (v.username !== u.username) changes.push(`username "${u.username}" → "${v.username}"`);
+  if (v.fullName !== u.full_name) changes.push(`nama "${u.full_name}" → "${v.fullName}"`);
+  session.set({ ...u, username: v.username, full_name: v.fullName });
+  if (changes.length) activity.log('Ubah Profil', `Memperbarui profil: ${changes.join(', ')}.`);
+  return me();
+}
+
+// Menghapus akun sendiri. Arsip yang pernah dibuat tetap tersimpan.
+function deleteAccount({ password } = {}) {
+  const u = session.require();
+  const row = db.get().prepare('SELECT * FROM users WHERE id = ?').get(u.id);
+  if (!verifyPassword(password || '', row.password_hash)) fail('Password salah.');
+  if (row.role === 'admin' && users.activeAdminCount(u.id) === 0) {
+    fail('Anda administrator aktif terakhir. Jadikan pengguna lain administrator terlebih dahulu.');
+  }
+  db.transaction(() => {
+    activity.log('Hapus Akun', `${row.full_name} menghapus akunnya sendiri ("${row.username}").`, null);
+    db.get().prepare('DELETE FROM users WHERE id = ?').run(u.id);
+  });
+  session.clear();
+  return true;
+}
+
+module.exports = { login, logout, me, changePassword, register, updateProfile, deleteAccount, registrationOpen };

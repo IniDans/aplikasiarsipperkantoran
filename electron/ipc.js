@@ -23,6 +23,9 @@ const handlers = {
   'auth:logout': () => auth.logout(),
   'auth:me': () => auth.me(),
   'auth:changePassword': (p) => auth.changePassword(p),
+  'auth:register': (p) => auth.register(p),
+  'auth:updateProfile': (p) => auth.updateProfile(p),
+  'auth:deleteAccount': (p) => auth.deleteAccount(p),
 
   'dashboard:get': () => dashboard.get(),
 
@@ -67,6 +70,7 @@ const handlers = {
 
   'settings:get': () => settings.get(),
   'settings:update': (p) => settings.update(p),
+  'settings:setRegistration': (enabled) => settings.setRegistration(!!enabled),
   'settings:changeDocumentsDir': () => settings.changeDocumentsDir(),
   'settings:changeBackupDir': () => settings.changeBackupDir(),
   'settings:openFolder': (which) => settings.openFolder(which),

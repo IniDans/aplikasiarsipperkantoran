@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-  School,
+  Building2,
   HardDrive,
   DatabaseBackup,
   UserCog,
@@ -14,6 +14,7 @@ import {
   ShieldCheck,
   AlertTriangle,
   Search,
+  Trash2,
 } from 'lucide-react';
 import { call } from '../lib/api';
 import { formatBytes, formatDateTime, formatNumber, ROLE_LABEL } from '../lib/format';
@@ -24,7 +25,7 @@ import ChangePasswordForm from '../components/ChangePasswordForm';
 import { LogoMark } from '../components/Logo';
 
 const TABS = [
-  { id: 'sekolah', label: 'Informasi Sekolah', icon: School, admin: true },
+  { id: 'perusahaan', label: 'Informasi Perusahaan', icon: Building2, admin: true },
   { id: 'penyimpanan', label: 'Lokasi Penyimpanan', icon: HardDrive, admin: true },
   { id: 'backup', label: 'Backup & Restore', icon: DatabaseBackup },
   { id: 'akun', label: 'Akun Saya', icon: UserCog },
@@ -46,7 +47,7 @@ export default function SettingsPage() {
 
   return (
     <>
-      <PageHeader title="Pengaturan" description="Konfigurasi sekolah, penyimpanan, backup, dan akun Anda." />
+      <PageHeader title="Pengaturan" description="Konfigurasi perusahaan, penyimpanan, backup, dan akun Anda." />
       <div className="grid gap-6 lg:grid-cols-[15rem_1fr]">
         <nav className="card h-fit p-2">
           {tabs.map((t) => (
@@ -69,7 +70,7 @@ export default function SettingsPage() {
             <Spinner />
           ) : (
             <>
-              {tab === 'sekolah' && <SchoolTab data={data} onSaved={load} />}
+              {tab === 'perusahaan' && <CompanyTab data={data} onSaved={load} />}
               {tab === 'penyimpanan' && <StorageTab data={data} onChanged={load} />}
               {tab === 'backup' && <BackupTab data={data} />}
               {tab === 'akun' && <AccountTab />}
@@ -96,18 +97,18 @@ function Section({ title, description, children, footer }) {
   );
 }
 
-// ---------- Informasi sekolah ----------
-const SCHOOL_FIELDS = [
+// ---------- Informasi perusahaan ----------
+const COMPANY_FIELDS = [
   ['app_name', 'Nama aplikasi', 60],
-  ['school_name', 'Nama sekolah', 150],
-  ['school_npsn', 'NPSN', 20],
-  ['school_phone', 'Telepon', 30],
-  ['school_email', 'Email sekolah', 100],
-  ['headmaster_name', 'Nama kepala sekolah', 100],
-  ['headmaster_nip', 'NIP kepala sekolah', 30],
+  ['company_name', 'Nama perusahaan', 150],
+  ['company_reg_number', 'NIB / NPWP', 50],
+  ['company_phone', 'Telepon', 30],
+  ['company_email', 'Email perusahaan', 100],
+  ['leader_name', 'Nama pimpinan', 100],
+  ['leader_title', 'Jabatan pimpinan', 60, 'Ditampilkan di atas tanda tangan laporan, mis. Direktur Utama'],
 ];
 
-function SchoolTab({ data, onSaved }) {
+function CompanyTab({ data, onSaved }) {
   const { refreshInfo } = useAuth();
   const toast = useToast();
   const [values, setValues] = useState(() => ({ ...data.values }));
@@ -118,10 +119,10 @@ function SchoolTab({ data, onSaved }) {
     e.preventDefault();
     setSaving(true);
     try {
-      const payload = Object.fromEntries([...SCHOOL_FIELDS.map(([k]) => k), 'school_address'].map((k) => [k, values[k] ?? '']));
+      const payload = Object.fromEntries([...COMPANY_FIELDS.map(([k]) => k), 'company_address'].map((k) => [k, values[k] ?? '']));
       await call('settings:update', payload);
       await Promise.all([refreshInfo(), onSaved()]);
-      toast.success('Informasi sekolah disimpan.');
+      toast.success('Informasi perusahaan disimpan.');
     } catch (err) {
       toast.error(err);
     } finally {
@@ -132,7 +133,7 @@ function SchoolTab({ data, onSaved }) {
   return (
     <form onSubmit={save}>
       <Section
-        title="Informasi Sekolah"
+        title="Informasi Perusahaan"
         description="Digunakan pada kop laporan, halaman login, dan tanda tangan laporan."
         footer={
           <Button type="submit" icon={Save} loading={saving}>
@@ -141,13 +142,13 @@ function SchoolTab({ data, onSaved }) {
         }
       >
         <div className="grid gap-4 md:grid-cols-2">
-          {SCHOOL_FIELDS.map(([k, label, max]) => (
-            <Field key={k} label={label} required={k === 'app_name'} className={k === 'school_name' ? 'md:col-span-2' : ''}>
-              <Input value={values[k] || ''} onChange={set(k)} maxLength={max} type={k === 'school_email' ? 'email' : 'text'} />
+          {COMPANY_FIELDS.map(([k, label, max, hint]) => (
+            <Field key={k} label={label} hint={hint} required={k === 'app_name'} className={k === 'company_name' ? 'md:col-span-2' : ''}>
+              <Input value={values[k] || ''} onChange={set(k)} maxLength={max} type={k === 'company_email' ? 'email' : 'text'} />
             </Field>
           ))}
-          <Field label="Alamat sekolah" className="md:col-span-2">
-            <Textarea value={values.school_address || ''} onChange={set('school_address')} maxLength={300} />
+          <Field label="Alamat perusahaan" className="md:col-span-2">
+            <Textarea value={values.company_address || ''} onChange={set('company_address')} maxLength={300} />
           </Field>
         </div>
       </Section>
@@ -509,22 +510,73 @@ function BackupTab({ data }) {
 
 // ---------- Akun ----------
 function AccountTab() {
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser, setUser } = useAuth();
   const toast = useToast();
+  const [profile, setProfile] = useState({ full_name: user.full_name, username: user.username });
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileError, setProfileError] = useState('');
+  const [deleting, setDeleting] = useState(null); // { password, error, busy }
+
+  const setP = (k) => (e) => setProfile((p) => ({ ...p, [k]: e.target.value }));
+  const dirty = profile.full_name.trim() !== user.full_name || profile.username.trim() !== user.username;
+
+  const saveProfile = async (e) => {
+    e.preventDefault();
+    setProfileError('');
+    setSavingProfile(true);
+    try {
+      const u = await call('auth:updateProfile', profile);
+      setUser(u);
+      setProfile({ full_name: u.full_name, username: u.username });
+      toast.success('Profil berhasil diperbarui.');
+    } catch (err) {
+      setProfileError(err.message);
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const deleteAccount = async (e) => {
+    e.preventDefault();
+    setDeleting((d) => ({ ...d, busy: true, error: '' }));
+    try {
+      await call('auth:deleteAccount', { password: deleting.password });
+      toast.success('Akun Anda telah dihapus.');
+      setUser(null);
+    } catch (err) {
+      setDeleting((d) => ({ ...d, busy: false, error: err.message }));
+    }
+  };
+
   return (
     <>
-      <Section title="Profil">
-        <dl className="grid max-w-md grid-cols-[8rem_1fr] gap-y-2 text-sm">
-          <dt className="text-slate-500">Nama</dt>
-          <dd className="text-slate-800">{user.full_name}</dd>
-          <dt className="text-slate-500">Username</dt>
-          <dd className="text-slate-800">{user.username}</dd>
-          <dt className="text-slate-500">Role</dt>
-          <dd>
-            <Badge color={user.role === 'admin' ? 'navy' : 'sky'}>{ROLE_LABEL[user.role]}</Badge>
-          </dd>
-        </dl>
-      </Section>
+      <form onSubmit={saveProfile}>
+        <Section
+          title="Profil"
+          description="Username dipakai untuk login. Setelah diubah, gunakan username baru saat masuk berikutnya."
+          footer={
+            <Button type="submit" icon={Save} loading={savingProfile} disabled={!dirty}>
+              Simpan Profil
+            </Button>
+          }
+        >
+          <div className="grid max-w-2xl gap-4 md:grid-cols-2">
+            <Field label="Nama lengkap" required>
+              <Input value={profile.full_name} onChange={setP('full_name')} maxLength={100} autoComplete="name" />
+            </Field>
+            <Field label="Username" hint="3–32 karakter: huruf, angka, titik, garis bawah, atau tanda hubung." required>
+              <Input value={profile.username} onChange={setP('username')} maxLength={32} autoComplete="username" />
+            </Field>
+            <Field label="Role">
+              <div className="flex h-10 items-center">
+                <Badge color={user.role === 'admin' ? 'navy' : 'sky'}>{ROLE_LABEL[user.role]}</Badge>
+              </div>
+            </Field>
+          </div>
+          {profileError && <div className="mt-4 max-w-2xl rounded-lg bg-red-50 px-3 py-2.5 text-sm text-red-700">{profileError}</div>}
+        </Section>
+      </form>
+
       <Section title="Ganti Password">
         <div className="max-w-md">
           <ChangePasswordForm
@@ -535,6 +587,44 @@ function AccountTab() {
           />
         </div>
       </Section>
+
+      <Section title="Hapus Akun" description="Menghapus akun Anda secara permanen. Arsip yang pernah Anda buat tetap tersimpan.">
+        <Button variant="secondary" icon={Trash2} onClick={() => setDeleting({ password: '', error: '', busy: false })}>
+          Hapus Akun Saya
+        </Button>
+      </Section>
+
+      <Modal
+        open={!!deleting}
+        onClose={deleting?.busy ? undefined : () => setDeleting(null)}
+        dismissable={!deleting?.busy}
+        title="Hapus akun Anda?"
+        description={`Akun "${user.username}" akan dihapus dan Anda langsung keluar dari aplikasi. Tindakan ini tidak dapat dibatalkan.`}
+        size="sm"
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setDeleting(null)} disabled={deleting?.busy}>
+              Batal
+            </Button>
+            <Button type="submit" form="delete-account-form" variant="danger" loading={deleting?.busy} disabled={!deleting?.password}>
+              Hapus Akun
+            </Button>
+          </>
+        }
+      >
+        <form id="delete-account-form" onSubmit={deleteAccount} className="space-y-3">
+          <Field label="Masukkan password untuk konfirmasi" required>
+            <Input
+              type="password"
+              autoFocus
+              value={deleting?.password || ''}
+              onChange={(e) => setDeleting((d) => ({ ...d, password: e.target.value }))}
+              autoComplete="current-password"
+            />
+          </Field>
+          {deleting?.error && <div className="rounded-lg bg-red-50 px-3 py-2.5 text-sm text-red-700">{deleting.error}</div>}
+        </form>
+      </Modal>
     </>
   );
 }
@@ -630,11 +720,11 @@ function AboutTab({ data }) {
         <LogoMark className="size-14" />
         <div>
           <div className="text-xl font-semibold text-slate-900">{info.app_name || 'ARSIPKU'}</div>
-          <div className="text-sm text-slate-500">Sistem Arsip Digital Sekolah · Versi {data.version}</div>
+          <div className="text-sm text-slate-500">Sistem Arsip Digital Perusahaan · Versi {data.version}</div>
         </div>
       </div>
       <p className="mt-5 max-w-2xl text-sm text-slate-600">
-        Aplikasi desktop offline untuk mengelola arsip dokumen sekolah berdasarkan 8 Standar Nasional Pendidikan. Seluruh data tersimpan di komputer
+        Aplikasi desktop offline untuk mengelola arsip dokumen perusahaan: keuangan, data perusahaan, dan data karyawan. Seluruh data tersimpan di komputer
         ini, tanpa koneksi internet.
       </p>
       <dl className="mt-5 grid max-w-md grid-cols-[9rem_1fr] gap-y-1.5 text-sm">
